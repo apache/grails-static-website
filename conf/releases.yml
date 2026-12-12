@@ -42,7 +42,7 @@ companionArtifacts:
       releaseNotesRepo: apache/grails-quartz
       displayName: Grails Quartz Plugin
     - artifactId: grails-github-actions
-      version: '1.0.3'
+      version: '1.0.4'
       mirrorDirectory: actions
       releaseNotesRepo: apache/grails-github-actions
       displayName: Grails GitHub Actions
@@ -63,7 +63,7 @@ tools:
   # source (sources/apache-<artifactId>-<version>-src.zip) and a binary
   # (distribution/apache-<artifactId>-<version>-bin.zip) distribution.
   - artifactId: grails-intellij-plugin
-    version: '263.0.0'
+    version: '263.0.1'
     mirrorDirectory: intellij
     releaseNotesRepo: apache/grails-intellij-plugin
     displayName: Grails IntelliJ Plugin
