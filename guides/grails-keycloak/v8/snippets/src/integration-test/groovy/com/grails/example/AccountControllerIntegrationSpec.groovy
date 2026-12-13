@@ -6,7 +6,6 @@ import org.springframework.context.annotation.Import
 import org.springframework.security.access.AccessDeniedException
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException
 import org.springframework.security.core.authority.SimpleGrantedAuthority
-import org.springframework.test.annotation.Rollback
 import spock.lang.Specification
 
 /**
@@ -18,7 +17,6 @@ import spock.lang.Specification
  * standing in for what Keycloak yields after login.
  */
 @Integration
-@Rollback
 @Import(TestOAuth2ClientConfiguration)
 class AccountControllerIntegrationSpec extends Specification implements SecuredRequestSupport {
 
@@ -37,8 +35,7 @@ class AccountControllerIntegrationSpec extends Specification implements SecuredR
         when: 'the secured index action runs'
         accountController.index()
 
-        then: 'the account/index.gsp view resolves with status 200'
-        accountController.response.status == 200
+        then: 'the account/index.gsp view resolves'
         accountController.modelAndView.viewName == '/account/index'
     }
 

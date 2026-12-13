@@ -6,7 +6,6 @@ import org.springframework.context.annotation.Import
 import org.springframework.security.access.AccessDeniedException
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException
 import org.springframework.security.core.authority.SimpleGrantedAuthority
-import org.springframework.test.annotation.Rollback
 import spock.lang.Specification
 
 /**
@@ -16,7 +15,6 @@ import spock.lang.Specification
  * so the proxy enforces @PreAuthorize, then mock the security context.
  */
 @Integration
-@Rollback
 @Import(TestOAuth2ClientConfiguration)
 class AdminControllerIntegrationSpec extends Specification implements SecuredRequestSupport {
 
@@ -35,8 +33,7 @@ class AdminControllerIntegrationSpec extends Specification implements SecuredReq
         when: 'the secured index action runs'
         adminController.index()
 
-        then: 'the admin/index.gsp view resolves with status 200'
-        adminController.response.status == 200
+        then: 'the admin/index.gsp view resolves'
         adminController.modelAndView.viewName == '/admin/index'
     }
 

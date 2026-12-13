@@ -33,7 +33,7 @@ Run it with:
 
 == Integration tests: the secured controllers
 
-The controller integration specs prove the `@PreAuthorize` gate on the action itself, not just on a hand-constructed invocation. Two supporting classes make that possible offline.
+The controller integration specs call the autowired controller bean directly, so they prove the `@PreAuthorize` gate on the action itself through the method-security proxy — not a hand-constructed invocation, but also not a request through the servlet filter chain. Two supporting classes make that possible offline.
 
 === Stand-in client registration
 
@@ -71,7 +71,7 @@ Because the controller is `@Autowired` rather than constructed with `new`, the c
 include::../snippets/src/integration-test/groovy/com/grails/example/AccountControllerIntegrationSpec.groovy[]
 ----
 
-* With `ROLE_USER` the action resolves `/account/index` with status 200.
+* With `ROLE_USER` the action resolves `/account/index`.
 * With only `ROLE_ADMIN` the action throws `AccessDeniedException`.
 * With no token the action throws `AuthenticationCredentialsNotFoundException`.
 
@@ -103,6 +103,7 @@ Or run everything:
 
 These specs exercise the authorization layer, not the Keycloak conversation. The following still require a real Keycloak and a browser:
 
+* The servlet filter chain and the URL rules in `SecurityConfig`: the specs call the autowired controller bean directly, so they exercise only the method-security (`@PreAuthorize`) proxy and bypass the filter chain entirely — e.g. adding `/account` to `permitAll` would not fail them.
 * The authorization-code redirect to Keycloak and the callback back to the application.
 * Token signature validation against the realm JWKS endpoint.
 * The `KEYCLOAK_ISSUER` value and the issuer-uri discovery it drives.

@@ -9,12 +9,15 @@ If you have Docker, you can start Keycloak with the command below instead of ins
 [source,bash]
 ----
 docker run --rm --name grails-keycloak \
+  -v grails-keycloak-data:/opt/keycloak/data \
   -p 8081:8080 \
   -e KC_BOOTSTRAP_ADMIN_USERNAME=admin \
   -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin \
   quay.io/keycloak/keycloak:26.8.0 \
   start-dev
 ----
+
+The realm, client, secret, and users now persist across container stops and restarts in the `grails-keycloak-data` volume. To start clean, remove the volume with `docker volume rm grails-keycloak-data` while the container is stopped; after that, the client secret changes and `KEYCLOAK_CLIENT_SECRET` must be updated.
 
 From the Keycloak installation directory, start Keycloak in development mode:
 
@@ -113,8 +116,10 @@ Do not create this under **Realm roles**. The application uses `USER` for normal
 
 [source,groovy]
 ----
-@PreAuthorize("hasRole('ROLE_USER')")
+@PreAuthorize("hasRole('USER')")
 ----
+
+`hasRole` adds the default `ROLE_` prefix itself, so `hasRole('USER')` checks the `ROLE_USER` authority the mapper creates; do not write the `ROLE_` prefix, and `<app:hasRole role="ROLE_ADMIN">` would check `ROLE_ROLE_ADMIN`.
 
 === ADMIN role
 
@@ -128,7 +133,7 @@ The client now contains `USER` and `ADMIN`. The application protects administrat
 
 [source,groovy]
 ----
-@PreAuthorize("hasRole('ROLE_ADMIN')")
+@PreAuthorize("hasRole('ADMIN')")
 ----
 
 === Make ADMIN inherit USER
@@ -334,7 +339,7 @@ If the roles are missing from Evaluate, the problem is in Keycloak. Check:
 * The client role mapper exists and is configured for `example-client`.
 * Add to ID token, access token, userinfo, and token introspection are On; lightweight access token is Off.
 
-If the roles appear correctly in Evaluate but the Grails application does not recognize them, the problem is likely in the application authority mapping (see the snippets chapter).
+If the roles appear correctly in Evaluate but the Grails application does not recognize them, the problem is likely in the application authority mapping (see "KeycloakAuthoritiesMapper: Translating roles into permissions" in the "Configure the Grails Application" chapter).
 
 === ADMIN does not have USER permissions
 

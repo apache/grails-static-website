@@ -3,7 +3,7 @@ After Keycloak is running and the environment variables are set, start the Grail
 [source,bash]
 ----
 cd complete
-./grailsw bootRun
+./gradlew bootRun
 ----
 
 On Windows run `gradlew.bat bootRun` from the same directory.
@@ -37,4 +37,4 @@ If *Admin* is missing for that user, evaluate the ID token again. `ADMIN` must b
 
 === Logout
 
-*Logout* submits a POST to `/logout` from the `<g:form>` in the header. Grails injects the `_csrf` field Spring Security requires, and `useToken="true"` adds the synchronizer token fields next to it. Keycloak ends its session and redirects the browser to `http://localhost:8080`. A missing post-logout redirect URI leaves the browser on a Keycloak error page instead.
+*Logout* submits a POST to `/logout` from the `<g:form>` in the header. The form includes the `_csrf` field that `CsrfFilter` requires. Keycloak ends its session and redirects the browser to `http://localhost:8080`. A missing post-logout redirect URI leaves the browser on a Keycloak error page instead.

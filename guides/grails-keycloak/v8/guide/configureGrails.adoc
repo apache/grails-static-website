@@ -23,17 +23,17 @@ export KEYCLOAK_CLIENT_SECRET=change-me
 export KEYCLOAK_ISSUER=http://localhost:8081/realms/example
 ----
 
-Then register the Keycloak client in `grails-app/conf/application.yml`:
+Then register the Keycloak client in `grails-app/conf/application.yml` by merging the following `spring.security.oauth2.client` block into your existing file (under its existing `spring` key — do not create a new file or overwrite the one Grails already created):
 
 [source,yaml]
 .grails-app/conf/application.yml
 ----
-include::../snippets/grails-app/conf/application-keycloak.yml[]
+include::../snippets/grails-app/conf/application.yml[]
 ----
 
 These settings tell Spring Security how to talk to Keycloak:
 
-* `${KEYCLOAK_ISSUER}` tells Spring Security where Keycloak is and where to find its OpenID Connect metadata (including the token endpoint that signs your login).
+* `${KEYCLOAK_ISSUER}` tells Spring Security where Keycloak is and where to find its OpenID Connect metadata, including `jwks_uri`, whose signing keys sign and verify the tokens (the token endpoint itself does not sign anything).
 * `client-id` and `client-secret` identify your app to Keycloak. They come from the `example-client` you created in the Keycloak chapter.
 * `authorization-grant-type: authorization_code` is the standard, most secure way for a user to log in through their browser.
 * `redirect-uri` is the URL Keycloak sends the user back to after login. It matches the redirect URI you configured in Keycloak (`{baseUrl}` becomes `http://localhost:8080` at runtime).
@@ -52,9 +52,9 @@ Before diving into the code, here's what happens when a user logs in:
 1. User clicks a protected link in your Grails app and isn't logged in.
 2. The app redirects to Keycloak's login page (on a different server).
 3. User enters their username and password into Keycloak's login form.
-4. Keycloak validates the credentials and issues a security token (JWT) containing the user's identity and roles.
-5. Keycloak redirects back to your Grails app with the token.
-6. The Grails app receives the token and needs to extract the user's information and roles from it.
+4. Keycloak validates the credentials and redirects the browser back to your Grails app at `/login/oauth2/code/keycloak` with an authorization code.
+5. Spring Security exchanges that code server-side at Keycloak's token endpoint for the ID and access tokens, and validates them using the signing keys published at `jwks_uri` in Keycloak's discovery document.
+6. Spring Security passes the ID token to `KeycloakAuthoritiesMapper`, which reads the user's information and roles from its claims.
 7. Spring Security (a framework that Grails uses) stores this info so pages and controllers can check "is this user logged in?" and "does this user have the ADMIN role?"
 
 The classes below handle steps 6 and 7.
@@ -95,7 +95,7 @@ The Keycloak JWT token contains a section called `resource_access.<clientId>.rol
 ```json
 {
   "resource_access": {
-    "my-app": {
+    "example-client": {
       "roles": ["USER", "ADMIN"]
     }
   }
@@ -106,7 +106,7 @@ The Keycloak JWT token contains a section called `resource_access.<clientId>.rol
 * `mapAuthorities()` iterates over all the authorities Spring Security found in the token.
 * For each OIDC authority (the token sent by Keycloak), it calls `addKeycloakRoles()`.
 * `addKeycloakRoles()` digs into the `resource_access.<clientId>.roles` section, extracts each role, and converts it to Spring Security's format: `ROLE_<NAME>` (e.g., `ROLE_USER`, `ROLE_ADMIN`).
-* Spring Security now understands these roles and can enforce them. For example, a controller can say `@PreAuthorize("hasRole('ROLE_ADMIN')")` to allow only admins.
+* Spring Security now understands these roles and can enforce them. For example, a controller can say `@PreAuthorize("hasRole('ADMIN')")` to allow only admins.
 
 **Why does this matter?**
 
@@ -177,7 +177,7 @@ include::../snippets/grails-app/views/layouts/_header.gsp[]
 
 * The **left side of the nav** links to pages the user is allowed to see. `<app:hasRole role="USER">` wraps the Account link, so only users with the `USER` role (including admins, who inherit it) see it. `<app:hasRole role="ADMIN">` does the same for the Admin link.
 * The **right side of the nav** switches between a login link and the user's details. `<app:ifNotLoggedIn>` shows a "Login" link when nobody is logged in. `<app:loggedIn>` shows the user's name (via `<app:currentUser>`) and a Logout button instead.
-* `<g:form method="post" url="[uri: '/logout']" useToken="true">` posts to Spring Security's logout handler, which redirects the browser to Keycloak's logout page as configured in `SecurityConfig`. Grails injects the `_csrf` field the CSRF filter needs, and `useToken="true"` adds the synchronizer token fields beside it.
+* `<g:form method="post" url="[uri: '/logout']">` posts to Spring Security's logout handler, which redirects the browser to Keycloak's logout page as configured in `SecurityConfig`. The rendered form includes the `_csrf` field that `CsrfFilter` requires.
 
 The message text (Home, Account, Logout, etc.) is just translation keys, defined in `grails-app/i18n/messages.properties`:
 
@@ -261,8 +261,8 @@ The flow is:
 
 1. **User visits a protected URL** → SecurityConfig sees it requires authentication.
 2. **User is sent to Keycloak** → User logs in with username/password.
-3. **Keycloak sends back a token** → Token contains user's roles in Keycloak's format.
-4. **KeycloakAuthoritiesMapper translates roles** → Converts `resource_access.my-app.roles` into Spring Security's `ROLE_*` format.
+3. **Keycloak redirects to your app with an authorization code** → Spring Security exchanges the code server-side for ID/access tokens containing the user's roles in Keycloak's format.
+4. **KeycloakAuthoritiesMapper translates roles** → Converts `resource_access.example-client.roles` into Spring Security's `ROLE_*` format.
 5. **SecurityTagLib checks permissions in views** → The header shows or hides the Account and Admin links based on the user's roles.
 6. **Controllers use `@PreAuthorize`** → Server-side methods can require specific roles too.
 
