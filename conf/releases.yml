@@ -520,3 +520,6 @@ coreReleases:
   - version: 8.0.1
     publicationDate: Dec 13, 2026
 
+  - version: 9.0.0-M1
+    publicationDate: Dec 13, 2026
+
