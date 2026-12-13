@@ -517,3 +517,6 @@ coreReleases:
   - version: 7.2.5
     publicationDate: Dec 13, 2026
 
+  - version: 8.0.1
+    publicationDate: Dec 13, 2026
+
