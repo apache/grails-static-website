@@ -76,12 +76,81 @@ class SiteMap {
      * @return immutable list of {@link CompanionArtifact} entries; never null
      */
     static List<CompanionArtifact> companionArtifactsFor(File releases, int major) {
+        companionArtifactsForKey(releases, major as String)
+    }
+
+    /**
+     * Reads the {@code companionArtifacts:} block from {@code conf/releases.yml}
+     * for a specific Grails {@code major.minor} line, merging entries listed
+     * under the major key (e.g. {@code '8'}) with any entries listed under the
+     * {@code major.minor} key (e.g. {@code '8.0'}). When the same
+     * {@code artifactId} appears in both, the {@code major.minor} entry wins so
+     * Grails-version-coupled companions (such as {@code grails-micronaut}) stay
+     * scoped to their exact minor line while major-wide companions (such as
+     * {@code grails-publish}) only need to be declared once under the major.
+     *
+     * @param releases the {@code conf/releases.yml} file
+     * @param major    the Grails major version (e.g. 8)
+     * @param minor    the Grails minor version (e.g. 0)
+     * @return merged list of {@link CompanionArtifact} entries; never null
+     */
+    static List<CompanionArtifact> companionArtifactsFor(File releases, int major, int minor) {
         assert releases.exists()
         def model = releases.newInputStream().withCloseable {
             new Yaml().load(it) as Map
         }
-        def section = (model.companionArtifacts ?: [:]) as Map
-        def entries = section[major as String] as List<Map>
+        Map<String, List<Map>> section = normalizeCompanionSection(model.companionArtifacts as Map)
+        List<CompanionArtifact> majorArtifacts = parseCompanionEntries(section[major as String])
+        List<CompanionArtifact> minorArtifacts = parseCompanionEntries(section["${major}.${minor}".toString()])
+        if (minorArtifacts.isEmpty()) {
+            return majorArtifacts
+        }
+        if (majorArtifacts.isEmpty()) {
+            return minorArtifacts
+        }
+        Map<String, CompanionArtifact> merged = new LinkedHashMap<String, CompanionArtifact>()
+        majorArtifacts.each { CompanionArtifact c -> merged[c.artifactId] = c }
+        minorArtifacts.each { CompanionArtifact c -> merged[c.artifactId] = c }
+        new ArrayList<CompanionArtifact>(merged.values())
+    }
+
+    /**
+     * Convenience overload of {@link #companionArtifactsFor(File, int, int)}
+     * accepting a parsed {@link ReleaseVersion}.
+     */
+    static List<CompanionArtifact> companionArtifactsFor(File releases, ReleaseVersion version) {
+        if (version == null) {
+            return Collections.<CompanionArtifact> emptyList()
+        }
+        companionArtifactsFor(releases, version.major, version.minor)
+    }
+
+    /**
+     * Reads the exact {@code companionArtifacts:} entries under a single key
+     * (either a major key like {@code '8'} or a minor-line key like {@code '8.0'})
+     * without merging from another key.
+     */
+    static List<CompanionArtifact> companionArtifactsForKey(File releases, String key) {
+        assert releases.exists()
+        def model = releases.newInputStream().withCloseable {
+            new Yaml().load(it) as Map
+        }
+        Map<String, List<Map>> section = normalizeCompanionSection(model.companionArtifacts as Map)
+        parseCompanionEntries(section[key])
+    }
+
+    private static Map<String, List<Map>> normalizeCompanionSection(Map rawSection) {
+        Map<String, List<Map>> normalized = new LinkedHashMap<String, List<Map>>()
+        if (!rawSection) {
+            return normalized
+        }
+        rawSection.each { k, v ->
+            normalized[k as String] = v as List<Map>
+        }
+        normalized
+    }
+
+    private static List<CompanionArtifact> parseCompanionEntries(List<Map> entries) {
         if (!entries) {
             return Collections.<CompanionArtifact> emptyList()
         }
@@ -110,37 +179,13 @@ class SiteMap {
         def model = releases.newInputStream().withCloseable {
             new Yaml().load(it) as Map
         }
-        def entries = model.tools as List<Map>
-        if (!entries) {
-            return Collections.<CompanionArtifact> emptyList()
-        }
-        entries.collect { Map e ->
-            new CompanionArtifact(
-                    artifactId: e.artifactId as String,
-                    version: e.version as String,
-                    mirrorDirectory: e.mirrorDirectory as String,
-                    releaseNotesRepo: e.releaseNotesRepo as String,
-                    displayName: e.displayName as String,
-            )
-        }
+        parseCompanionEntries(model.tools as List<Map>)
     }
 
     /**
      * Returns the Grails major versions that have entries under
      * {@code companionArtifacts:} but no entry of any kind (stable or
-     * pre-release) under {@code coreReleases:}. These are companion plugins
-     * that have shipped ahead of their target Grails core release.
-     *
-     * <p>The downloads page renders a dedicated section for these "orphan"
-     * companions so they're discoverable until the matching core release
-     * lands. Once any release for that major is appended to
-     * {@code coreReleases:} (including a milestone or RC) the major drops out
-     * of this list automatically and the existing per-major card picks up its
-     * companions through {@link #companionArtifactsFor}.
-     *
-     * <p>Result is sorted descending so the highest upcoming major is rendered
-     * first. Companion entries with an empty list are skipped (they would
-     * produce an empty card).
+     * pre-release) under {@code coreReleases:}.
      *
      * @param releases the {@code conf/releases.yml} file
      * @return descending list of orphan major versions; never null
@@ -151,16 +196,88 @@ class SiteMap {
         def model = releases.newInputStream().withCloseable {
             new Yaml().load(it) as Map
         }
-        Map section = (model.companionArtifacts ?: [:]) as Map
-        List<Integer> orphans = []
-        section.each { key, value ->
-            Integer major = (key as String).toInteger()
-            List entries = value as List
-            if (entries && !coreMajors.contains(major)) {
+        Map<String, List<Map>> section = normalizeCompanionSection(model.companionArtifacts as Map)
+        Set<Integer> orphans = new LinkedHashSet<Integer>()
+        section.each { String key, List<Map> entries ->
+            if (!entries) {
+                return
+            }
+            Integer major = parseCompanionMajor(key)
+            if (major != null && !coreMajors.contains(major)) {
                 orphans << major
             }
         }
-        orphans.toSorted().reverse()
+        orphans.toList().toSorted().reverse()
+    }
+
+    /**
+     * Returns the {@code companionArtifacts:} keys (major keys like {@code '9'}
+     * or minor-line keys like {@code '8.1'}) that have entries not covered by
+     * any stable release or rendered pre-release card on the Downloads page.
+     *
+     * <p>A major key {@code 'N'} is covered once any core release with major
+     * {@code N} exists. A minor-line key {@code 'N.M'} is covered once either
+     * a stable core release for {@code N.M} exists or {@code N.M} is the
+     * rendered pre-release line for major {@code N} in
+     * {@link #latestPreReleasePerMajor}. If a concurrent higher pre-release
+     * shadows {@code N.M} (e.g. {@code 8.2.0-M1} shadows {@code 8.1.0-M1}),
+     * {@code '8.1'} stays in this list so its companions remain discoverable.
+     * Results are sorted descending by version line.
+     *
+     * @param releases the {@code conf/releases.yml} file
+     * @return descending list of orphan companion keys; never null
+     */
+    static List<String> orphanCompanionLines(File releases) {
+        assert releases.exists()
+        List<ReleaseVersion> coreVersions = versions(releases)
+        Set<Integer> coreMajors = coreVersions*.major as Set<Integer>
+        Set<String> coveredMinorLines = new LinkedHashSet<String>()
+        stableVersions(releases).each { ReleaseVersion v ->
+            coveredMinorLines << "${v.major}.${v.minor}".toString()
+        }
+        latestPreReleasePerMajor(releases).values().each { ReleaseVersion v ->
+            coveredMinorLines << "${v.major}.${v.minor}".toString()
+        }
+        def model = releases.newInputStream().withCloseable {
+            new Yaml().load(it) as Map
+        }
+        Map<String, List<Map>> section = normalizeCompanionSection(model.companionArtifacts as Map)
+        List<String> orphans = []
+        section.each { String key, List<Map> entries ->
+            if (!entries) {
+                return
+            }
+            if (key.contains('.')) {
+                if (!coveredMinorLines.contains(key)) {
+                    orphans << key
+                }
+            } else {
+                Integer major = parseCompanionMajor(key)
+                if (major != null && !coreMajors.contains(major)) {
+                    orphans << key
+                }
+            }
+        }
+        orphans.toSorted { String a, String b -> compareCompanionKeys(b, a) }
+    }
+
+    private static Integer parseCompanionMajor(String key) {
+        String majorPart = key.contains('.') ? key.substring(0, key.indexOf('.')) : key
+        majorPart.isInteger() ? majorPart.toInteger() : null
+    }
+
+    private static int compareCompanionKeys(String a, String b) {
+        List<Integer> pa = a.split(/\./).collect { it.toInteger() }
+        List<Integer> pb = b.split(/\./).collect { it.toInteger() }
+        int cmp = pa[0] <=> pb[0]
+        if (cmp != 0) {
+            return cmp
+        }
+        // Sort a major-only key ('9') after its specific minor keys ('9.1', '9.0') in ascending order,
+        // so in descending order '9.1', '9.0', '9' or '9' comes in a deterministic order.
+        int minorA = pa.size() > 1 ? pa[1] : -1
+        int minorB = pb.size() > 1 ? pb[1] : -1
+        minorA <=> minorB
     }
 
     /**

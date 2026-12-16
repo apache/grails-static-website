@@ -3,10 +3,10 @@ on:
   workflow_dispatch:
     inputs:
       grails_major:
-        description: 'Grails major version this companion ships under (e.g. 7, 8)'
+        description: 'Grails major or major.minor version line this companion ships under (e.g. 7, 8, 8.0)'
         required: true
       artifact_id:
-        description: 'Companion artifactId, e.g. grails-redis, grails-spring-security'
+        description: 'Companion artifactId, e.g. grails-micronaut, grails-publish, grails-quartz'
         required: true
       artifact_version:
         description: 'New companion version (e.g. 5.0.2)'
@@ -37,14 +37,21 @@ jobs:
           distribution: temurin
           java-version: 17
       - name: Record companion release
+        env:
+          MAJOR: ${{ github.event.inputs.grails_major }}
+          ARTIFACT: ${{ github.event.inputs.artifact_id }}
+          VERSION: ${{ github.event.inputs.artifact_version }}
+          MIRROR_DIR: ${{ github.event.inputs.mirror_directory }}
+          RELEASE_NOTES_REPO: ${{ github.event.inputs.release_notes_repo }}
+          DISPLAY_NAME: ${{ github.event.inputs.display_name }}
         run: |
           ./gradlew --no-daemon recordCompanionRelease \
-            -PgrailsMajor=${{ github.event.inputs.grails_major }} \
-            -PartifactId=${{ github.event.inputs.artifact_id }} \
-            -PartifactVersion=${{ github.event.inputs.artifact_version }} \
-            -PmirrorDirectory="${{ github.event.inputs.mirror_directory }}" \
-            -PreleaseNotesRepo="${{ github.event.inputs.release_notes_repo }}" \
-            -PdisplayName="${{ github.event.inputs.display_name }}"
+            -PgrailsMajor="${MAJOR}" \
+            -PartifactId="${ARTIFACT}" \
+            -PartifactVersion="${VERSION}" \
+            -PmirrorDirectory="${MIRROR_DIR}" \
+            -PreleaseNotesRepo="${RELEASE_NOTES_REPO}" \
+            -PdisplayName="${DISPLAY_NAME}"
       - name: Commit companion release
         run: |
           git config user.name ${GIT_USER_NAME}

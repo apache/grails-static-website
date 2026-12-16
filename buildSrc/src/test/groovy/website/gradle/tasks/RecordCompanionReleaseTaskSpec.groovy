@@ -425,4 +425,217 @@ coreReleases:
   - version: 7.0.0
 '''
     }
+
+    void 'bootstraps and bumps a major.minor companion block without disturbing the enclosing major block'() {
+
+        given:
+            File yaml = writeReleases('''\
+companionArtifacts:
+  '8':
+    - artifactId: grails-publish
+      version: '1.0.0'
+      mirrorDirectory: grails-publish
+      releaseNotesRepo: apache/grails-gradle-publish
+      displayName: Grails Publish Gradle Plugin
+
+tools:
+  - artifactId: grails-intellij-plugin
+    version: '263.0.1'
+    mirrorDirectory: intellij
+    releaseNotesRepo: apache/grails-intellij-plugin
+    displayName: Grails IntelliJ Plugin
+
+coreReleases:
+  - version: 8.0.1
+''')
+            def bootstrapTask = registerTask(yaml)
+            bootstrapTask.grailsMajor.set('8.0')
+            bootstrapTask.artifactId.set('grails-micronaut')
+            bootstrapTask.artifactVersion.set('8.0.0')
+            bootstrapTask.mirrorDirectory.set('micronaut')
+            bootstrapTask.releaseNotesRepo.set('apache/grails-micronaut')
+            bootstrapTask.displayName.set('Grails Micronaut Plugin')
+
+        when:
+            bootstrapTask.recordCompanionRelease()
+
+        then:
+            yaml.text == '''\
+companionArtifacts:
+  '8':
+    - artifactId: grails-publish
+      version: '1.0.0'
+      mirrorDirectory: grails-publish
+      releaseNotesRepo: apache/grails-gradle-publish
+      displayName: Grails Publish Gradle Plugin
+  '8.0':
+    - artifactId: grails-micronaut
+      version: '8.0.0'
+      mirrorDirectory: micronaut
+      releaseNotesRepo: apache/grails-micronaut
+      displayName: Grails Micronaut Plugin
+
+tools:
+  - artifactId: grails-intellij-plugin
+    version: '263.0.1'
+    mirrorDirectory: intellij
+    releaseNotesRepo: apache/grails-intellij-plugin
+    displayName: Grails IntelliJ Plugin
+
+coreReleases:
+  - version: 8.0.1
+'''
+
+        when: 'subsequent bump updates 8.0 in place'
+            def bumpTask = registerTask(yaml)
+            bumpTask.grailsMajor.set('8.0')
+            bumpTask.artifactId.set('grails-micronaut')
+            bumpTask.artifactVersion.set('8.0.1')
+            bumpTask.recordCompanionRelease()
+
+        then:
+            yaml.text.contains("version: '8.0.1'")
+            yaml.text.contains("version: '1.0.0'")
+            !yaml.text.contains("version: '8.0.0'")
+    }
+
+    void 'inserts a new entry into major block 8 before a following 8.0 minor block'() {
+
+        given:
+            File yaml = writeReleases('''\
+companionArtifacts:
+  '8':
+    - artifactId: grails-publish
+      version: '1.0.0'
+      mirrorDirectory: grails-publish
+      releaseNotesRepo: apache/grails-gradle-publish
+      displayName: Grails Publish Gradle Plugin
+  '8.0':
+    - artifactId: grails-micronaut
+      version: '8.0.0'
+      mirrorDirectory: micronaut
+      releaseNotesRepo: apache/grails-micronaut
+      displayName: Grails Micronaut Plugin
+
+coreReleases:
+  - version: 8.0.1
+''')
+            def task = registerTask(yaml)
+            task.grailsMajor.set('8')
+            task.artifactId.set('grails-github-actions')
+            task.artifactVersion.set('2.0.0')
+            task.mirrorDirectory.set('actions')
+            task.releaseNotesRepo.set('apache/grails-github-actions')
+            task.displayName.set('Grails GitHub Actions')
+
+        when:
+            task.recordCompanionRelease()
+
+        then:
+            yaml.text == '''\
+companionArtifacts:
+  '8':
+    - artifactId: grails-publish
+      version: '1.0.0'
+      mirrorDirectory: grails-publish
+      releaseNotesRepo: apache/grails-gradle-publish
+      displayName: Grails Publish Gradle Plugin
+    - artifactId: grails-github-actions
+      version: '2.0.0'
+      mirrorDirectory: actions
+      releaseNotesRepo: apache/grails-github-actions
+      displayName: Grails GitHub Actions
+  '8.0':
+    - artifactId: grails-micronaut
+      version: '8.0.0'
+      mirrorDirectory: micronaut
+      releaseNotesRepo: apache/grails-micronaut
+      displayName: Grails Micronaut Plugin
+
+coreReleases:
+  - version: 8.0.1
+'''
+    }
+
+    void 'fails with a clear message when grailsMajor is neither major nor major.minor'() {
+
+        given:
+            File yaml = writeReleases(BASELINE_YAML)
+            def task = registerTask(yaml)
+            task.grailsMajor.set('8.0.0')
+            task.artifactId.set('grails-micronaut')
+            task.artifactVersion.set('8.0.0')
+
+        when:
+            task.recordCompanionRelease()
+
+        then:
+            GradleException ex = thrown()
+            ex.message.contains("major ('8') or major.minor ('8.0')")
+            ex.message.contains('8.0.0')
+    }
+
+    void 'recognizes double-quoted keys and keys with trailing comments so major bumps never leak into minor blocks'() {
+
+        given:
+            File yaml = writeReleases('''\
+companionArtifacts:
+  '8': # Grails 8 major companions
+    - artifactId: grails-publish
+      version: '1.0.0'
+      mirrorDirectory: grails-publish
+      releaseNotesRepo: apache/grails-gradle-publish
+      displayName: Grails Publish Gradle Plugin
+  "8.0": # Micronaut
+    - artifactId: grails-micronaut
+      version: '8.0.0'
+      mirrorDirectory: micronaut
+      releaseNotesRepo: apache/grails-micronaut
+      displayName: Grails Micronaut Plugin
+
+coreReleases:
+  - version: 8.0.1
+''')
+            def bumpMinor = registerTask(yaml)
+            bumpMinor.grailsMajor.set('8.0')
+            bumpMinor.artifactId.set('grails-micronaut')
+            bumpMinor.artifactVersion.set('8.0.1')
+
+        when: 'bumping 8.0 finds the double-quoted key with trailing comment'
+            bumpMinor.recordCompanionRelease()
+
+        then:
+            yaml.text.contains("version: '8.0.1'")
+            yaml.text.contains("version: '1.0.0'")
+
+        when: 'attempting to bump grails-micronaut under major 8 treats it as a new artifact rather than editing 8.0'
+            def majorLeakCheck = registerTask(yaml)
+            majorLeakCheck.grailsMajor.set('8')
+            majorLeakCheck.artifactId.set('grails-micronaut')
+            majorLeakCheck.artifactVersion.set('9.9.9')
+            majorLeakCheck.recordCompanionRelease()
+
+        then:
+            GradleException ex = thrown()
+            ex.message.contains("artifactId=grails-micronaut is not yet listed under '8':")
+            !yaml.text.contains('9.9.9')
+    }
+
+    void 'preserves CRLF line endings when the existing file uses CRLF'() {
+
+        given:
+            String crlfYaml = BASELINE_YAML.replace('\n', '\r\n')
+            File yaml = new File(tempDir, 'releases-crlf.yml')
+            yaml.setText(crlfYaml, 'UTF-8')
+            def task = registerTask(yaml)
+            task.grailsMajor.set('7')
+            task.artifactId.set('grails-redis')
+            task.artifactVersion.set('5.0.2')
+
+        when:
+            task.recordCompanionRelease()
+
+        then:
+            yaml.getText('UTF-8') == crlfYaml.replace("version: '5.0.1'", "version: '5.0.2'")
+    }
 }

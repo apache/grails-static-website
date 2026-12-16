@@ -165,29 +165,30 @@ class DownloadPage {
     }
 
     /**
-     * Renders a "plugins-only" card for a Grails major version that has
-     * Apache-released companion plugins but no matching {@code coreReleases:}
-     * entry yet. The card mirrors the visual treatment of {@link #renderDownload}
-     * but omits the core source / binary / wrapper / release-notes block - only
-     * the companion plugins are listed, each with their Source / SHA512 / ASC
+     * Renders a "plugins-only" card for a Grails version line (major like
+     * {@code "9"} or minor like {@code "8.1"}) that has Apache-released
+     * companion plugins but no matching {@code coreReleases:} entry yet. The
+     * card mirrors the visual treatment of {@link #renderDownload} but omits
+     * the core source / binary / wrapper / release-notes block - only the
+     * companion plugins are listed, each with their Source / SHA512 / ASC
      * verification links and a release-notes link.
      *
      * <p>Returns the empty string for an empty {@code companions} list so that
      * callers can safely render unconditionally.
      *
-     * @param major      the Grails major version this card represents (e.g. 8)
-     * @param companions companion plugins published for this upcoming major
+     * @param targetLine the Grails major or minor version line this card represents (e.g. {@code "8"}, {@code "8.1"})
+     * @param companions companion plugins published for this upcoming version line
      */
     @CompileDynamic
-    static String renderCompanionsOnlyCard(int major, List<CompanionArtifact> companions) {
+    static String renderCompanionsOnlyCard(String targetLine, List<CompanionArtifact> companions) {
         if (!companions) {
             return ''
         }
         renderHtml {
             div(class: 'guide-group') {
                 div(class: 'guide-group-header') {
-                    img(src: '[%url]/images/download.svg', alt: "Apache Grails ${major} plugins")
-                    h2("Apache Grails ${major} Plugins")
+                    img(src: '[%url]/images/download.svg', alt: "Apache Grails ${targetLine} plugins")
+                    h2("Apache Grails ${targetLine} Plugins")
                 }
                 ul {
                     companions.each { CompanionArtifact c ->
@@ -217,6 +218,11 @@ class DownloadPage {
                 }
             }
         }
+    }
+
+    /** Convenience overload accepting an integer Grails major version. */
+    static String renderCompanionsOnlyCard(int major, List<CompanionArtifact> companions) {
+        renderCompanionsOnlyCard(major as String, companions)
     }
 
     /**
@@ -321,7 +327,7 @@ class DownloadPage {
         List<String> currentLines = SiteMap.activeMinorLines(releases)
         Map<String, ReleaseVersion> latestPerLine = SiteMap.latestStablePerMinorLine(releases)
         Map<Integer, ReleaseVersion> preReleasesPerMajor = SiteMap.latestPreReleasePerMajor(releases)
-        List<Integer> orphanCompanionMajors = SiteMap.orphanCompanionMajors(releases)
+        List<String> orphanCompanionLines = SiteMap.orphanCompanionLines(releases)
         List<CompanionArtifact> tools = SiteMap.tools(releases)
 
         renderHtml {
@@ -356,7 +362,7 @@ class DownloadPage {
                                 mkp.yieldUnescaped(
                                         DownloadPage.renderDownload(
                                                 v.versionText,
-                                                SiteMap.companionArtifactsFor(releases, v.major)
+                                                SiteMap.companionArtifactsFor(releases, v)
                                         )
                                 )
                             }
@@ -376,14 +382,14 @@ class DownloadPage {
                             mkp.yieldUnescaped(
                                     DownloadPage.renderDownload(
                                             v.versionText,
-                                            SiteMap.companionArtifactsFor(releases, v.major)
+                                            SiteMap.companionArtifactsFor(releases, v)
                                     )
                             )
                         }
                     }
                 }
 
-                if (!orphanCompanionMajors.isEmpty()) {
+                if (!orphanCompanionLines.isEmpty()) {
                     h2(
                             class: 'release-section-header column-header',
                             'Plugins for upcoming Apache Grails releases'
@@ -391,16 +397,16 @@ class DownloadPage {
                     p(
                             'Per Apache release policy, the plugins below are official Apache releases ' +
                             'published to Maven Central with full source and signature artifacts. They ' +
-                            'target an upcoming Grails major version that has not yet had a release ' +
+                            'target an upcoming Grails version line that has not yet had a release ' +
                             'recorded on this site; once that version ships these plugins will move under ' +
                             'its download card automatically.'
                     )
                     div(class: 'release-grid') {
-                        orphanCompanionMajors.each { Integer major ->
+                        orphanCompanionLines.each { String targetLine ->
                             mkp.yieldUnescaped(
                                     DownloadPage.renderCompanionsOnlyCard(
-                                            major,
-                                            SiteMap.companionArtifactsFor(releases, major)
+                                            targetLine,
+                                            SiteMap.companionArtifactsForKey(releases, targetLine)
                                     )
                             )
                         }
