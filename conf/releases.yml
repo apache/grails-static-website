@@ -523,3 +523,6 @@ coreReleases:
   - version: 9.0.0-M1
     publicationDate: Dec 13, 2026
 
+  - version: 8.1.0
+    publicationDate: Dec 16, 2026
+
