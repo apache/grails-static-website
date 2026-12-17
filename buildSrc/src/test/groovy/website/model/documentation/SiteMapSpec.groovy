@@ -628,4 +628,27 @@ coreReleases:
         expect:
             SiteMap.orphanCompanionLines(releases) == ['9.0', '9', '8.10', '8.2']
     }
+
+    void 'companionArtifactsFor rejects unquoted numeric keys so 8.10 cannot silently coerce to 8.1'() {
+
+        given:
+            File releases = releasesFile('''
+companionArtifacts:
+  8.10:
+    - artifactId: grails-micronaut
+      version: '8.10.0'
+      mirrorDirectory: micronaut
+      releaseNotesRepo: apache/grails-micronaut
+      displayName: Grails Micronaut Plugin
+coreReleases:
+  - version: 8.10.0
+'''.stripIndent())
+
+        when:
+            SiteMap.companionArtifactsFor(releases, 8, 10)
+
+        then:
+            IllegalArgumentException ex = thrown()
+            ex.message.contains('must be a quoted string')
+    }
 }

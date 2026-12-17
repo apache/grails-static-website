@@ -233,6 +233,12 @@ abstract class RecordCompanionReleaseTask extends DefaultTask {
                 return layout
             }
 
+            String unquotedKey = parseUnquotedCompanionBlockKey(trimmed)
+            if (unquotedKey != null) {
+                throw new GradleException(
+                        "companionArtifacts key '${unquotedKey}' on line ${i + 1} must be quoted (e.g. '${unquotedKey}':) so YAML does not coerce minor versions like 8.10 to 8.1.".toString())
+            }
+
             String blockKey = parseCompanionBlockKey(trimmed)
             if (blockKey != null) {
                 if (inTargetMajor && layout.targetMajorEndIdx < 0) {
@@ -266,14 +272,22 @@ abstract class RecordCompanionReleaseTask extends DefaultTask {
     }
 
     private static final Pattern COMPANION_BLOCK_KEY =
-            Pattern.compile(/^(?:'(\d+(?:\.\d+)?)'|"(\d+(?:\.\d+)?)"|(\d+(?:\.\d+)?))\s*:(?:\s*#.*)?$/)
+            Pattern.compile(/^(?:'(\d+(?:\.\d+)?)'|"(\d+(?:\.\d+)?)")\s*:(?:\s*#.*)?$/)
+
+    private static final Pattern UNQUOTED_COMPANION_BLOCK_KEY =
+            Pattern.compile(/^(\d+(?:\.\d+)?)\s*:(?:\s*#.*)?$/)
 
     private static String parseCompanionBlockKey(String trimmed) {
         Matcher matcher = COMPANION_BLOCK_KEY.matcher(trimmed)
         if (!matcher.matches()) {
             return null
         }
-        matcher.group(1) ?: matcher.group(2) ?: matcher.group(3)
+        matcher.group(1) ?: matcher.group(2)
+    }
+
+    private static String parseUnquotedCompanionBlockKey(String trimmed) {
+        Matcher matcher = UNQUOTED_COMPANION_BLOCK_KEY.matcher(trimmed)
+        matcher.matches() ? matcher.group(1) : null
     }
 
     private static int trimToLastMeaningfulLine(List<String> lines, int upperExclusive) {

@@ -638,4 +638,41 @@ coreReleases:
         then:
             yaml.getText('UTF-8') == crlfYaml.replace("version: '5.0.1'", "version: '5.0.2'")
     }
+
+    void 'rejects unquoted numeric companion keys such as 8.10 with a clear error before writing'() {
+
+        given:
+            File yaml = writeReleases('''\
+companionArtifacts:
+  '8':
+    - artifactId: grails-publish
+      version: '1.0.0'
+      mirrorDirectory: grails-publish
+      releaseNotesRepo: apache/grails-gradle-publish
+      displayName: Grails Publish Gradle Plugin
+  8.10:
+    - artifactId: grails-micronaut
+      version: '8.10.0'
+      mirrorDirectory: micronaut
+      releaseNotesRepo: apache/grails-micronaut
+      displayName: Grails Micronaut Plugin
+
+coreReleases:
+  - version: 8.10.0
+''')
+            String before = yaml.text
+            def task = registerTask(yaml)
+            task.grailsMajor.set('8')
+            task.artifactId.set('grails-publish')
+            task.artifactVersion.set('1.0.1')
+
+        when:
+            task.recordCompanionRelease()
+
+        then:
+            GradleException ex = thrown()
+            ex.message.contains("companionArtifacts key '8.10'")
+            ex.message.contains('must be quoted')
+            yaml.text == before
+    }
 }

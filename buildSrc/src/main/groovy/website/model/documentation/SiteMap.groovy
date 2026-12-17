@@ -145,6 +145,10 @@ class SiteMap {
             return normalized
         }
         rawSection.each { k, v ->
+            if (!(k instanceof String)) {
+                throw new IllegalArgumentException(
+                        "companionArtifacts key '${k}' must be a quoted string (e.g. '8' or '8.10') so YAML does not coerce minor versions like 8.10 to 8.1.".toString())
+            }
             normalized[k as String] = v as List<Map>
         }
         normalized
