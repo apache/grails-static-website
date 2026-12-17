@@ -20,6 +20,9 @@ package website.gradle.tasks
 
 import groovy.transform.CompileStatic
 
+import java.util.regex.Matcher
+import java.util.regex.Pattern
+
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.Project
@@ -108,7 +111,11 @@ abstract class RecordCompanionReleaseTask extends DefaultTask {
         String version = artifactVersion.get()?.trim()
         if (!major || !artifact || !version) {
             throw new GradleException(
-                    'recordCompanionRelease requires -PgrailsMajor=<N> -PartifactId=<name> -PartifactVersion=<X.Y.Z>.')
+                    'recordCompanionRelease requires -PgrailsMajor=<N|N.M> -PartifactId=<name> -PartifactVersion=<X.Y.Z>.')
+        }
+        if (!(major ==~ /^\d+(?:\.\d+)?$/)) {
+            throw new GradleException(
+                    "recordCompanionRelease expects -PgrailsMajor to be a major ('8') or major.minor ('8.0') version line, got '${major}'.".toString())
         }
 
         File yaml = releasesYaml.get().asFile
@@ -117,6 +124,8 @@ abstract class RecordCompanionReleaseTask extends DefaultTask {
                     "Expected ${yaml.absolutePath} to exist. Did the working tree drift?".toString())
         }
 
+        String rawText = yaml.getText('UTF-8')
+        String eol = rawText.contains('\r\n') ? '\r\n' : '\n'
         List<String> lines = yaml.readLines('UTF-8')
         Layout layout = scanLayout(lines, major, artifact)
 
@@ -142,7 +151,7 @@ abstract class RecordCompanionReleaseTask extends DefaultTask {
             mode = 'new-major'
         }
 
-        yaml.text = lines.join(System.lineSeparator()) + System.lineSeparator()
+        yaml.setText(lines.join(eol) + eol, 'UTF-8')
         logger.lifecycle(
                 "Updated companion ${artifact} to ${version} for Grails ${major} in ${yaml.name} (${mode}).".toString())
     }
@@ -196,7 +205,6 @@ abstract class RecordCompanionReleaseTask extends DefaultTask {
 
     private static Layout scanLayout(List<String> lines, String targetMajor, String targetArtifact) {
         Layout layout = new Layout()
-        String majorMarker = "'${targetMajor}':".toString()
         String artifactMarker = "artifactId: ${targetArtifact}".toString()
         boolean inCompanion = false
         boolean inTargetMajor = false
@@ -225,11 +233,18 @@ abstract class RecordCompanionReleaseTask extends DefaultTask {
                 return layout
             }
 
-            if (trimmed ==~ /^'\d+':$/) {
+            String unquotedKey = parseUnquotedCompanionBlockKey(trimmed)
+            if (unquotedKey != null) {
+                throw new GradleException(
+                        "companionArtifacts key '${unquotedKey}' on line ${i + 1} must be quoted (e.g. '${unquotedKey}':) so YAML does not coerce minor versions like 8.10 to 8.1.".toString())
+            }
+
+            String blockKey = parseCompanionBlockKey(trimmed)
+            if (blockKey != null) {
                 if (inTargetMajor && layout.targetMajorEndIdx < 0) {
                     layout.targetMajorEndIdx = trimToLastMeaningfulLine(lines, i)
                 }
-                inTargetMajor = (trimmed == majorMarker)
+                inTargetMajor = (blockKey == targetMajor)
                 inTargetArtifact = false
                 continue
             }
@@ -256,6 +271,25 @@ abstract class RecordCompanionReleaseTask extends DefaultTask {
         return layout
     }
 
+    private static final Pattern COMPANION_BLOCK_KEY =
+            Pattern.compile(/^(?:'(\d+(?:\.\d+)?)'|"(\d+(?:\.\d+)?)")\s*:(?:\s*#.*)?$/)
+
+    private static final Pattern UNQUOTED_COMPANION_BLOCK_KEY =
+            Pattern.compile(/^(\d+(?:\.\d+)?)\s*:(?:\s*#.*)?$/)
+
+    private static String parseCompanionBlockKey(String trimmed) {
+        Matcher matcher = COMPANION_BLOCK_KEY.matcher(trimmed)
+        if (!matcher.matches()) {
+            return null
+        }
+        matcher.group(1) ?: matcher.group(2)
+    }
+
+    private static String parseUnquotedCompanionBlockKey(String trimmed) {
+        Matcher matcher = UNQUOTED_COMPANION_BLOCK_KEY.matcher(trimmed)
+        matcher.matches() ? matcher.group(1) : null
+    }
+
     private static int trimToLastMeaningfulLine(List<String> lines, int upperExclusive) {
         int idx = upperExclusive
         while (idx > 0 && lines[idx - 1].trim().isEmpty()) {
@@ -276,7 +310,7 @@ abstract class RecordCompanionReleaseTask extends DefaultTask {
             task.group = GROUP
             task.description =
                     'Maintain a companion artifact entry in conf/releases.yml. ' +
-                            'Required: -PgrailsMajor=N -PartifactId=name -PartifactVersion=X.Y.Z. ' +
+                            'Required: -PgrailsMajor=N|N.M -PartifactId=name -PartifactVersion=X.Y.Z. ' +
                             'For first-time entries also pass: -PmirrorDirectory=path -PreleaseNotesRepo=org/repo -PdisplayName=Label.'
             task.grailsMajor.set(
                     project.providers.gradleProperty('grailsMajor').orElse(''))

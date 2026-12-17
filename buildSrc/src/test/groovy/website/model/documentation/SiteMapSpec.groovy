@@ -440,4 +440,215 @@ releases:
         then:
             result*.versionText == ['7.0.0', '7.1.0']
     }
+
+    void 'companionArtifactsFor merges major and minor entries and scopes minor entries to their minor line'() {
+
+        given:
+            File releases = releasesFile('''
+companionArtifacts:
+  '8':
+    - artifactId: grails-publish
+      version: '1.0.0'
+      mirrorDirectory: grails-publish
+      releaseNotesRepo: apache/grails-gradle-publish
+      displayName: Grails Publish Gradle Plugin
+  '8.0':
+    - artifactId: grails-micronaut
+      version: '8.0.0'
+      mirrorDirectory: micronaut
+      releaseNotesRepo: apache/grails-micronaut
+      displayName: Grails Micronaut Plugin
+coreReleases:
+  - version: 8.0.1
+  - version: 8.1.0
+'''.stripIndent())
+
+        when:
+            List<CompanionArtifact> for80 = SiteMap.companionArtifactsFor(releases, ReleaseVersion.build('8.0.1'))
+            List<CompanionArtifact> for81 = SiteMap.companionArtifactsFor(releases, ReleaseVersion.build('8.1.0'))
+
+        then:
+            for80*.artifactId == ['grails-publish', 'grails-micronaut']
+            for80[1].version == '8.0.0'
+            for80[1].mirrorDirectory == 'micronaut'
+            for81*.artifactId == ['grails-publish']
+    }
+
+    void 'companionArtifactsFor lets a minor-line entry override the same artifactId from the major block'() {
+
+        given:
+            File releases = releasesFile('''
+companionArtifacts:
+  '8':
+    - artifactId: grails-publish
+      version: '1.0.0'
+      mirrorDirectory: grails-publish
+      releaseNotesRepo: apache/grails-gradle-publish
+      displayName: Grails Publish Gradle Plugin
+  '8.1':
+    - artifactId: grails-publish
+      version: '1.1.0'
+      mirrorDirectory: grails-publish
+      releaseNotesRepo: apache/grails-gradle-publish
+      displayName: Grails Publish Gradle Plugin
+coreReleases:
+  - version: 8.0.1
+  - version: 8.1.0
+'''.stripIndent())
+
+        when:
+            List<CompanionArtifact> for80 = SiteMap.companionArtifactsFor(releases, 8, 0)
+            List<CompanionArtifact> for81 = SiteMap.companionArtifactsFor(releases, 8, 1)
+
+        then:
+            for80.size() == 1
+            for80[0].version == '1.0.0'
+            for81.size() == 1
+            for81[0].version == '1.1.0'
+    }
+
+    void 'orphanCompanionLines detects upcoming minor and major keys without crashing orphanCompanionMajors'() {
+
+        given:
+            File releases = releasesFile('''
+companionArtifacts:
+  '8':
+    - artifactId: grails-publish
+      version: '1.0.0'
+      mirrorDirectory: grails-publish
+      releaseNotesRepo: apache/grails-gradle-publish
+      displayName: Grails Publish Gradle Plugin
+  '8.0':
+    - artifactId: grails-micronaut
+      version: '8.0.0'
+      mirrorDirectory: micronaut
+      releaseNotesRepo: apache/grails-micronaut
+      displayName: Grails Micronaut Plugin
+  '8.1':
+    - artifactId: grails-micronaut
+      version: '8.1.0-M1'
+      mirrorDirectory: micronaut
+      releaseNotesRepo: apache/grails-micronaut
+      displayName: Grails Micronaut Plugin
+  '9':
+    - artifactId: grails-publish
+      version: '2.0.0-M1'
+      mirrorDirectory: grails-publish
+      releaseNotesRepo: apache/grails-gradle-publish
+      displayName: Grails Publish Gradle Plugin
+coreReleases:
+  - version: 8.0.1
+'''.stripIndent())
+
+        expect:
+            SiteMap.orphanCompanionLines(releases) == ['9', '8.1']
+            SiteMap.orphanCompanionMajors(releases) == [9]
+    }
+
+    void 'orphanCompanionLines clears a minor key once a matching core pre-release ships'() {
+
+        given:
+            File releases = releasesFile('''
+companionArtifacts:
+  '8.1':
+    - artifactId: grails-micronaut
+      version: '8.1.0-M1'
+      mirrorDirectory: micronaut
+      releaseNotesRepo: apache/grails-micronaut
+      displayName: Grails Micronaut Plugin
+coreReleases:
+  - version: 8.0.1
+  - version: 8.1.0-M1
+'''.stripIndent())
+
+        expect:
+            SiteMap.orphanCompanionLines(releases) == []
+    }
+
+    void 'orphanCompanionLines keeps a shadowed prerelease minor line discoverable when a higher prerelease exists'() {
+
+        given:
+            File releases = releasesFile('''
+companionArtifacts:
+  '8.1':
+    - artifactId: grails-micronaut
+      version: '8.1.0-M1'
+      mirrorDirectory: micronaut
+      releaseNotesRepo: apache/grails-micronaut
+      displayName: Grails Micronaut Plugin
+  '8.2':
+    - artifactId: grails-micronaut
+      version: '8.2.0-M1'
+      mirrorDirectory: micronaut
+      releaseNotesRepo: apache/grails-micronaut
+      displayName: Grails Micronaut Plugin
+coreReleases:
+  - version: 8.0.1
+  - version: 8.1.0-M1
+  - version: 8.2.0-M1
+'''.stripIndent())
+
+        expect: '8.2 is rendered on the major-8 prerelease card while shadowed 8.1 stays surfaced as an orphan'
+            SiteMap.orphanCompanionLines(releases) == ['8.1']
+    }
+
+    void 'orphanCompanionLines sorts numerically for 8.10 vs 8.2 and handles mixed major and minor keys'() {
+
+        given:
+            File releases = releasesFile('''
+companionArtifacts:
+  '8.2':
+    - artifactId: grails-micronaut
+      version: '8.2.0-M1'
+      mirrorDirectory: micronaut
+      releaseNotesRepo: apache/grails-micronaut
+      displayName: Grails Micronaut Plugin
+  '8.10':
+    - artifactId: grails-micronaut
+      version: '8.10.0-M1'
+      mirrorDirectory: micronaut
+      releaseNotesRepo: apache/grails-micronaut
+      displayName: Grails Micronaut Plugin
+  '9':
+    - artifactId: grails-publish
+      version: '2.0.0-M1'
+      mirrorDirectory: grails-publish
+      releaseNotesRepo: apache/grails-gradle-publish
+      displayName: Grails Publish Gradle Plugin
+  '9.0':
+    - artifactId: grails-micronaut
+      version: '9.0.0-M1'
+      mirrorDirectory: micronaut
+      releaseNotesRepo: apache/grails-micronaut
+      displayName: Grails Micronaut Plugin
+coreReleases:
+  - version: 8.0.1
+'''.stripIndent())
+
+        expect:
+            SiteMap.orphanCompanionLines(releases) == ['9.0', '9', '8.10', '8.2']
+    }
+
+    void 'companionArtifactsFor rejects unquoted numeric keys so 8.10 cannot silently coerce to 8.1'() {
+
+        given:
+            File releases = releasesFile('''
+companionArtifacts:
+  8.10:
+    - artifactId: grails-micronaut
+      version: '8.10.0'
+      mirrorDirectory: micronaut
+      releaseNotesRepo: apache/grails-micronaut
+      displayName: Grails Micronaut Plugin
+coreReleases:
+  - version: 8.10.0
+'''.stripIndent())
+
+        when:
+            SiteMap.companionArtifactsFor(releases, 8, 10)
+
+        then:
+            IllegalArgumentException ex = thrown()
+            ex.message.contains('must be a quoted string')
+    }
 }

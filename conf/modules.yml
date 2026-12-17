@@ -109,6 +109,11 @@ modules:
     category: Redis
     title: Redis
     url: https://github.com/apache/grails-redis?tab=readme-ov-file#grails-7
+  micronaut:
+    categoryImage: '[%url]/images/documentation.svg'
+    category: Micronaut
+    title: Micronaut
+    url: https://github.com/apache/grails-micronaut/blob/8.0.x/docs/micronaut.adoc
   buildstatus:
     categoryImage: '[%url]/images/buildstatus.svg'
     category: Build Status
