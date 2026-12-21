@@ -69,6 +69,12 @@ companionArtifacts:
       mirrorDirectory: micronaut
       releaseNotesRepo: apache/grails-micronaut
       displayName: Grails Micronaut Plugin
+  '8.1':
+    - artifactId: grails-micronaut
+      version: '8.1.0'
+      mirrorDirectory: micronaut
+      releaseNotesRepo: apache/grails-micronaut
+      displayName: Grails Micronaut Plugin
 
 tools:
   # Same schema as companionArtifacts entries. Each tool must publish both a
